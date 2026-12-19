@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorkTracker</title>
+<meta name="description" content="A minimal, ruthless daily routine tracker. Tick off timed tasks, see if you're ahead or behind the clock, keep your streak.">
+<meta name="theme-color" content="#111113">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WorkTracker">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;900&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<div class="wrap">
+  <div class="bar">
+    <div class="nav">
+      <button id="prev" aria-label="Previous day">←</button>
+      <button id="today">Today</button>
+      <button id="next" aria-label="Next day">→</button>
+    </div>
+    <div id="sync"><i></i><span>Loading…</span></div>
+  </div>
+  <header class="head">
+    <h1 id="date"></h1>
+    <div id="kind"></div>
+    <div class="score">
+      <span id="pct">0%</span>
+      <div><span id="mood"></span><span id="clock"></span></div>
+    </div>
+    <div class="prog" id="prog"><i id="progB"></i></div>
+    <p id="quote"></p>
+    <div class="stats">
+      <span><b id="sStreak">0</b> day streak</span>
+      <span>best <b id="sBest">0</b></span>
+      <span>7-day avg <b id="sAvg">0%</b></span>
+      <span><b id="sApps">0</b> applications</span>
+    </div>
+  </header>
+</div>
+
+<main class="wrap plan">
+  <h2><span id="listH">Today's plan</span><span id="listSub"></span></h2>
+  <div id="list"></div>
+  <p class="legendline"><i></i>Non-negotiable. Tap a task to see why it's there.</p>
+</main>
+
+<section class="wrap folds">
+  <details>
+    <summary>Last 12 weeks <span id="heatSum"></span></summary>
+    <div class="fold">
+      <div class="heat" id="heat"></div>
+      <p class="hint">Empty squares are days you didn't show up. Tap one to open it.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>Logbook <span id="logSum"></span></summary>
+    <div class="fold">
+      <div class="two">
+        <div><label class="f" for="sleep">Sleep <small>(hrs)</small></label><input class="n" id="sleep" type="number" min="0" max="14" step="0.5" inputmode="decimal"></div>
+        <div><label class="f" for="nifty">Nifty 50 close</label><input class="n" id="nifty" type="number" step="0.05" inputmode="decimal"></div>
+      </div>
+      <div id="sleepWarn"></div>
+      <label class="f" for="learned">One thing I learned today</label>
+      <textarea id="learned" placeholder="e.g. Why our MQTT client dropped QoS 1 messages on reconnect"></textarea>
+      <label class="f" for="market">Market log <small>— paper trades only, ₹0 real money</small></label>
+      <textarea id="market" placeholder="Why did it move? What would I have bought, and why?"></textarea>
+    </div>
+  </details>
+
+  <details>
+    <summary>Excuse jar <span id="jarSum"></span></summary>
+    <div class="fold">
+      <p id="exSub"></p>
+      <textarea id="excuse" aria-label="Today's excuse" placeholder="Be honest. You'll read it again."></textarea>
+      <ul id="hall"></ul>
+    </div>
+  </details>
+
+  <details id="ed">
+    <summary>Edit routine</summary>
+    <div class="fold">
+      <div class="tabs"><button class="btn" id="tabWd" aria-pressed="true">Mon – Fri</button><button class="btn" id="tabWe" aria-pressed="false">Sat – Sun</button></div>
+      <div id="erows"></div>
+      <div class="row">
+        <button class="btn" id="eAdd">+ Add task</button>
+        <button class="btn pri" id="eSave">Save</button>
+        <button class="btn" id="eReset">Reset to default</button>
+        <span class="note" id="eMsg"></span>
+      </div>
+    </div>
+  </details>
+
+  <details id="syncFold">
+    <summary>Sync &amp; backup <span id="syncSum"></span></summary>
+    <div class="fold">
+      <p id="syncText" class="ptext"></p>
+      <div class="row">
+        <button class="btn pri" id="signIn" hidden>Sign in with Google</button>
+        <button class="btn" id="signOut" hidden>Sign out</button>
+      </div>
+      <p class="ptext" style="margin-top:22px">Download everything as one file, or load a backup back in.</p>
+      <div class="row">
+        <button class="btn" id="exp">Export backup</button>
+        <label class="btn" for="impFile">Import backup</label>
+        <input type="file" id="impFile" accept="application/json,.json" hidden>
+        <span class="note" id="bkMsg"></span>
+      </div>
+    </div>
+  </details>
+</section>
+
+<script src="js/firebase-config.js" defer></script>
+<script src="js/data.js" defer></script>
+<script src="js/storage.js" defer></script>
+<script src="js/app.js" defer></script>
+</body>
+</html>
