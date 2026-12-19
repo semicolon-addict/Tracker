@@ -1,6 +1,6 @@
 // Offline support: network-first for this site's own files, falling back to
 // the cached copy when offline. Bump CACHE when you change the asset list.
-const CACHE = "worktracker-v1";
+const CACHE = "worktracker-v2";
 const ASSETS = [
   "./",
   "./index.html",

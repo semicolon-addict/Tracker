@@ -15,8 +15,9 @@ Plain HTML, CSS and JavaScript — no build step, no dependencies. Works offline
 - **Logbook** — sleep, Nifty 50 close, one thing learned, market log (paper trades only).
 - **Excuse jar** — write down why you skipped something. It stays there.
 - **Edit routine** — change times, names, points and which tasks are non-negotiable.
-- **Export / import backup** — one JSON file with everything.
-- **Optional sync** between PC and phone through a free Firebase project.
+- **User accounts** — create users with a username and password, switch between them, change password, delete a user. Each user sees only their own data.
+- **Export / import backup** — one JSON file with everything for the signed-in user.
+- **Optional sync** between PC and phone through a free Firebase project — the same username and password then work on every device.
 
 ## Run it locally
 
@@ -58,20 +59,36 @@ Open the GitHub Pages URL on your phone, then:
 
 It opens full-screen like a normal app and works offline.
 
+## Accounts
+
+The first screen asks you to sign in or create a user. No email, no verification: just a username (3–24 letters, numbers, `.`, `-`, `_`) and a password (6+ characters).
+
+**Without Firebase (default):** accounts live in the browser you created them in.
+
+- Passwords are never stored. Only a salted PBKDF2-SHA256 hash (200,000 rounds) is kept, and sign-in compares hashes.
+- Five wrong passwords in a row lock that username for 30 seconds.
+- Each user's data is kept separately. Users on the same browser show up as quick-pick buttons on the sign-in screen.
+- Anything tracked before accounts existed moves into the first user created on that browser.
+- This is a lock on the app, not encryption: someone with access to the computer and the browser's developer tools could still read the saved data. Fine for keeping housemates out of your tracker, not for secrets.
+
+**With Firebase:** the same username and password work on every device, and Firebase checks the password on its servers (see below).
+
+Account settings (sign out, switch user, change password, delete user) are in **Account & backup** at the bottom of the page.
+
 ## Turn on PC + phone sync (optional, free)
 
-Without this, each device keeps its own data (use *Export / Import backup* to move it). With it, sign in with the same Google account on both and every tick syncs within seconds.
+Without this, each browser keeps its own users and data (use *Export / Import backup* to move data). With it, sign in with the same username and password on both and every tick syncs within seconds.
 
 1. Go to https://console.firebase.google.com → **Create a project** (Google Analytics not needed). The free *Spark* plan is enough.
 2. In the project overview click the **Web** icon (`</>`) → register an app (no hosting needed) → copy the `firebaseConfig` object.
 3. Paste those values into `js/firebase-config.js`.
-4. **Build → Authentication → Get started → Sign-in method → Google → Enable → Save.**
-5. **Authentication → Settings → Authorized domains → Add domain →** `<your-username>.github.io` (`localhost` is already there for testing).
+4. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable** (leave *Email link* off) **→ Save.** Usernames are turned into addresses like `rugved@users.worktracker.app` behind the scenes; no email is ever sent and nothing needs verifying.
+5. **Authentication → Settings → Authorized domains → Add domain →** `<your-username>.github.io`.
 6. **Build → Firestore Database → Create database** → pick a location near you (e.g. `asia-south1` Mumbai) → start in **production mode**.
 7. Firestore → **Rules** tab → replace everything with the contents of `firestore.rules` → **Publish**. This lets each signed-in user read and write only their own data.
-8. Commit and push. Open the site → **Sync & backup → Sign in with Google**. Do the same on your phone.
+8. Commit and push. Open the site, create your user, then sign in with the same username and password on your phone.
 
-Anything you ticked before signing in is uploaded the first time you sign in on that device.
+Accounts created in local mode don't carry over to Firebase: create the user again after turning sync on (export a backup first and import it after, if you want to keep your history). Days already saved in that browser for the same username are uploaded the first time you sign in.
 
 The values in `firebase-config.js` are safe to commit — Firebase web config is designed to be public. The security comes from the rules in step 7.
 
@@ -91,7 +108,7 @@ WorkTracker/
 ├── js/
 │   ├── app.js            UI, scoring, streaks, editor, backup
 │   ├── data.js           default routine + quotes
-│   ├── storage.js        localStorage + optional Firebase sync
+│   ├── storage.js        accounts, password hashing, localStorage + optional Firebase sync
 │   └── firebase-config.js  paste your Firebase config here
 ├── sw.js                 offline cache
 ├── manifest.webmanifest  installable app metadata
@@ -102,7 +119,7 @@ WorkTracker/
 
 ## Data model
 
-Stored in `localStorage` under `worktracker:*`, and in Firestore (when sync is on) under:
+Stored in `localStorage` — `worktracker:users` (usernames + password hashes), `worktracker:u:<username>:*` (each user's days and routine) — and in Firestore (when sync is on) under:
 
 ```
 users/{uid}/days/{YYYYMMDD}   { key, done: {taskId: true}, pct, got, tot, sleep, nifty, learned, market, excuse }

@@ -108,3 +108,28 @@ textarea{resize:vertical;min-height:72px;line-height:1.45}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
 .note{font-size:13px;color:var(--mute)}
 @media(max-width:560px){.er{grid-template-columns:84px minmax(0,1fr) 44px}.er .p{grid-column:1}.er label{grid-column:2}}
+
+/* auth screen */
+.auth{padding-top:calc(12vh + env(safe-area-inset-top));padding-bottom:60px;max-width:420px}
+.auth h1{font-size:clamp(36px,7vw,48px);font-weight:900;letter-spacing:-.03em}
+.auth .ptext{margin-top:8px;font-size:16px}
+.auth .tabs{margin:26px 0 6px}
+.auth form .btn.wide{width:100%;justify-content:center;margin-top:20px;min-height:48px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chips:empty{display:none}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--soft);font-weight:500}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.check{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:14px;color:var(--mute);cursor:pointer}
+.check input{width:18px;height:18px;accent-color:#e5383b}
+.err{color:var(--red);font-size:14px;min-height:1.5em;margin:12px 0 0}
+.auth .note{margin-top:24px;line-height:1.5}
+.btn:disabled{opacity:.5;cursor:wait}
+
+/* account panel */
+h3.sub{font-family:"Red Hat Text";font-size:14px;font-weight:700;margin:26px 0 8px}
+h3.danger{color:var(--red)}
+.mini{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mini input.n{flex:1 1 180px;width:auto}
+.btn.danger{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,var(--line))}
+.btn.danger:hover{background:color-mix(in srgb,var(--red) 8%,transparent)}
+#sync span b{color:var(--ink);font-weight:700}

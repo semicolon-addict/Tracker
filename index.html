@@ -17,6 +17,31 @@
 </head>
 <body>
 
+<section class="wrap auth" id="auth" hidden>
+  <h1>WorkTracker</h1>
+  <p class="ptext" id="authLead">Sign in to see your day.</p>
+  <div class="chips" id="userChips"></div>
+  <div class="tabs" role="tablist">
+    <button class="btn" id="tabIn" aria-pressed="true">Sign in</button>
+    <button class="btn" id="tabNew" aria-pressed="false">New user</button>
+  </div>
+  <form id="authForm" novalidate>
+    <label class="f" for="aUser">Username</label>
+    <input class="n" id="aUser" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required>
+    <label class="f" for="aPw">Password</label>
+    <input class="n" id="aPw" type="password" autocomplete="current-password" required>
+    <div id="aPw2Wrap" hidden>
+      <label class="f" for="aPw2">Confirm password</label>
+      <input class="n" id="aPw2" type="password" autocomplete="new-password">
+    </div>
+    <label class="check"><input type="checkbox" id="aKeep" checked> Keep me signed in on this device</label>
+    <button class="btn pri wide" type="submit" id="aGo">Sign in</button>
+    <p class="err" id="aMsg" role="alert"></p>
+  </form>
+  <p class="note" id="authNote"></p>
+</section>
+
+<div id="app" hidden>
 <div class="wrap">
   <div class="bar">
     <div class="nav">
@@ -24,7 +49,7 @@
       <button id="today">Today</button>
       <button id="next" aria-label="Next day">→</button>
     </div>
-    <div id="sync"><i></i><span>Loading…</span></div>
+    <div id="sync"><i></i><span></span></div>
   </div>
   <header class="head">
     <h1 id="date"></h1>
@@ -97,24 +122,40 @@
     </div>
   </details>
 
-  <details id="syncFold">
-    <summary>Sync &amp; backup <span id="syncSum"></span></summary>
+  <details id="acctFold">
+    <summary>Account &amp; backup <span id="acctSum"></span></summary>
     <div class="fold">
-      <p id="syncText" class="ptext"></p>
-      <div class="row">
-        <button class="btn pri" id="signIn" hidden>Sign in with Google</button>
-        <button class="btn" id="signOut" hidden>Sign out</button>
-      </div>
-      <p class="ptext" style="margin-top:22px">Download everything as one file, or load a backup back in.</p>
+      <p id="acctText" class="ptext"></p>
+      <div class="row"><button class="btn" id="signOut">Sign out</button><button class="btn" id="switchUser">Switch user</button></div>
+
+      <h3 class="sub">Change password</h3>
+      <form id="pwForm" class="mini" novalidate>
+        <input class="n" id="pwOld" type="password" autocomplete="current-password" placeholder="Current password" aria-label="Current password">
+        <input class="n" id="pwNew" type="password" autocomplete="new-password" placeholder="New password (6+ characters)" aria-label="New password">
+        <button class="btn" type="submit">Update password</button>
+        <span class="note" id="pwMsg"></span>
+      </form>
+
+      <h3 class="sub">Backup</h3>
+      <p class="ptext">Download your data as one file, or load a backup back in.</p>
       <div class="row">
         <button class="btn" id="exp">Export backup</button>
         <label class="btn" for="impFile">Import backup</label>
         <input type="file" id="impFile" accept="application/json,.json" hidden>
         <span class="note" id="bkMsg"></span>
       </div>
+
+      <h3 class="sub danger">Delete this user</h3>
+      <p class="ptext">Removes this user and all of their data. This can't be undone, so export a backup first.</p>
+      <form id="delForm" class="mini" novalidate>
+        <input class="n" id="delPw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password to confirm deletion">
+        <button class="btn danger" type="submit" id="delGo">Delete user</button>
+        <span class="note" id="delMsg"></span>
+      </form>
     </div>
   </details>
 </section>
+</div>
 
 <script src="js/firebase-config.js" defer></script>
 <script src="js/data.js" defer></script>

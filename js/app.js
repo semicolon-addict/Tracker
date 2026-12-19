@@ -1,6 +1,6 @@
 (() => {
 const { DEF, SHAME, HYPE, OPEN } = WT;
-const { localLoad, localSave, cloudConfigured, initCloud } = WT.storage;
+const store = WT.store;
 
 /* ---------- helpers ---------- */
 const $ = (id) => document.getElementById(id);
@@ -17,11 +17,10 @@ const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const isDayKey = (k) => /^\d{8}$/.test(k);
 
-/* ---------- state ---------- */
-const loaded = localLoad();
-const days = loaded.days;
-let routine = loaded.routine;
-let cloud = null, user = null, merged = false;
+/* ---------- state (filled after sign-in) ---------- */
+let days = {};
+let routine = null;
+let merged = false;
 let cur = todayKey(), openId = null;
 
 const tasksFor = (k) => [...((routine || DEF)[isWE(k) ? "weekend" : "weekday"])].sort((a, b) => mins(a.t) - mins(b.t));
@@ -35,7 +34,10 @@ function scoreLive(k) {
 }
 const pctOf = (k) => { const d = days[k]; if (!d) return null; if (k === cur || d.pct == null) return scoreLive(k).pct; return d.pct; };
 
-function setSync(txt, cls) { const s = $("sync"); s.className = cls || ""; s.querySelector("span").textContent = txt; }
+function setSync(status, cls) {
+  const s = $("sync"); s.className = cls || "";
+  s.querySelector("span").innerHTML = "<b>" + esc(store.current || "") + "</b>" + (status ? " · " + esc(status) : "");
+}
 
 /* ---------- saving ---------- */
 const timers = {};
@@ -44,16 +46,20 @@ function persistDay(k) {
   clearTimeout(timers[id]);
   timers[id] = setTimeout(() => {
     delete timers[id];
-    const data = clone(days[k]);
-    localSave(id, data);
-    if (cloud && cloud.uid) {
-      cloud.saveDay(k, data).then(() => setSync("Synced", "ok")).catch(() => setSync("Couldn't sync — saved here", "err"));
-    }
+    store.saveDay(k, clone(days[k]))
+      .then(() => { if (store.mode === "cloud") setSync("synced", "ok"); })
+      .catch(() => setSync("couldn't sync — saved here", "err"));
   }, 400);
 }
+function flushSaves() {
+  for (const id of Object.keys(timers)) {
+    clearTimeout(timers[id]); delete timers[id];
+    const k = id.slice(1);
+    if (days[k]) store.saveDay(k, clone(days[k])).catch(() => {});
+  }
+}
 function persistRoutine() {
-  localSave("routine", routine);
-  if (cloud && cloud.uid) cloud.saveRoutine(clone(routine)).catch(() => setSync("Couldn't sync routine — saved here", "err"));
+  store.saveRoutine(clone(routine)).catch(() => setSync("couldn't sync routine — saved here", "err"));
 }
 function saveDay(k) {
   const d = day(k), s = scoreLive(k);
@@ -62,7 +68,7 @@ function saveDay(k) {
 }
 
 /* ---------- render ---------- */
-function render() { renderHead(); renderStats(); renderList(); renderHeat(); renderLogs(); renderHall(); renderSync(); tickClock(); }
+function render() { renderHead(); renderStats(); renderList(); renderHeat(); renderLogs(); renderHall(); renderAccount(); tickClock(); }
 
 function pick(good, n) { const a = good ? HYPE : SHAME; return a[(hash(cur) + n) % a.length]; }
 
@@ -114,6 +120,7 @@ function renderStats() {
 }
 
 function tickClock() {
+  if (!store.current) return;
   if (cur !== todayKey()) { $("clock").textContent = ""; return; }
   const ts = tasksFor(cur);
   const lo = ts.find((t) => /sleep|lights/i.test(t.id + " " + t.n)) || ts[ts.length - 1];
@@ -185,25 +192,99 @@ function renderHall() {
     : '<li class="empty">Empty. Keep it that way.</li>';
 }
 
-function renderSync() {
-  if (!cloudConfigured) {
-    $("syncText").textContent = "Cloud sync isn't set up, so everything is saved in this browser only. To sync your PC and phone, follow \"Turn on PC + phone sync\" in the README. Until then, use Export backup now and then.";
-    $("syncSum").textContent = "this device only";
-    $("signIn").hidden = $("signOut").hidden = true;
-    return;
-  }
-  if (user) {
-    $("syncText").textContent = "Signed in as " + (user.email || user.displayName || "you") + ". Every tick syncs to your other devices.";
-    $("syncSum").textContent = "synced";
-  } else {
-    $("syncText").textContent = "Sign in with the same Google account on your PC and phone to keep them in sync. Ticks you make before signing in are uploaded when you do.";
-    $("syncSum").textContent = "not signed in";
-  }
-  $("signIn").hidden = !!user;
-  $("signOut").hidden = !user;
+function renderAccount() {
+  $("acctSum").textContent = store.current || "";
+  $("acctText").textContent = store.mode === "cloud"
+    ? "Signed in as " + store.current + ". Your data syncs to every device where you sign in with this username."
+    : "Signed in as " + store.current + ". Accounts and data are saved in this browser only. Set up Firebase (see README) to use the same account on your phone.";
 }
 
-/* ---------- events ---------- */
+/* ---------- auth screen ---------- */
+let authTab = "in";
+function showAuth(msg) {
+  $("app").hidden = true;
+  $("auth").hidden = false;
+  const users = store.listUsers();
+  setAuthTab(!users.length && store.mode === "local" ? "new" : "in");
+  $("userChips").innerHTML = users.map((u) => `<button type="button" class="chip" data-u="${esc(u)}">${esc(u)}</button>`).join("");
+  $("authLead").textContent = users.length || store.mode === "cloud" ? "Who's grinding today?" : "Create your first user to get started.";
+  $("authNote").textContent = store.mode === "cloud"
+    ? "Your username and password work on any device. Data syncs automatically."
+    : "Accounts are saved in this browser only. Passwords are stored hashed, never as plain text." + (users.length ? "" : " Anything you tracked before accounts existed moves into the first user you create.");
+  $("aMsg").textContent = msg || "";
+  $("aPw").value = ""; $("aPw2").value = "";
+  document.title = "WorkTracker";
+  setTimeout(() => ($("aUser").value ? $("aPw") : $("aUser")).focus(), 50);
+}
+function setAuthTab(t) {
+  authTab = t;
+  $("tabIn").setAttribute("aria-pressed", t === "in");
+  $("tabNew").setAttribute("aria-pressed", t === "new");
+  $("aPw2Wrap").hidden = t !== "new";
+  $("aGo").textContent = t === "new" ? "Create user" : "Sign in";
+  $("aPw").autocomplete = t === "new" ? "new-password" : "current-password";
+  $("aMsg").textContent = "";
+}
+$("tabIn").onclick = () => setAuthTab("in");
+$("tabNew").onclick = () => setAuthTab("new");
+$("userChips").addEventListener("click", (e) => {
+  const u = e.target.dataset && e.target.dataset.u; if (!u) return;
+  setAuthTab("in"); $("aUser").value = u; $("aPw").focus();
+  for (const c of $("userChips").children) c.setAttribute("aria-pressed", c.dataset.u === u);
+});
+$("authForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("aUser").value, pw = $("aPw").value, keep = $("aKeep").checked;
+  if (!name.trim() || !pw) { $("aMsg").textContent = "Enter a username and password."; return; }
+  if (authTab === "new" && pw !== $("aPw2").value) { $("aMsg").textContent = "Passwords don't match."; return; }
+  $("aGo").disabled = true; $("aMsg").textContent = authTab === "new" ? "Creating…" : "Checking…";
+  try {
+    if (authTab === "new") await store.createUser(name, pw, keep);
+    else await store.signIn(name, pw, keep);
+    $("aPw").value = ""; $("aPw2").value = "";
+    startApp();
+  } catch (err) {
+    $("aMsg").textContent = err.message || "Something went wrong.";
+    $("aPw").select();
+  } finally { $("aGo").disabled = false; }
+});
+
+/* ---------- start app for the signed-in user ---------- */
+function startApp() {
+  const data = store.load();
+  days = data.days; routine = data.routine; merged = false;
+  cur = todayKey(); openId = null;
+  $("auth").hidden = true;
+  $("app").hidden = false;
+  setSync(store.mode === "cloud" ? "syncing…" : "this device", store.mode === "cloud" ? "" : "ok");
+  render();
+  if (store.mode === "cloud") {
+    store.subscribe({
+      onDays(remote, fromCache) {
+        for (const k in remote) { if (isDayKey(k) && !timers["d" + k]) days[k] = remote[k]; }
+        if (!fromCache && !merged) {
+          merged = true;
+          // First real snapshot: upload days that so far exist only on this device.
+          for (const k in days) if (isDayKey(k) && !remote[k] && days[k].done && Object.keys(days[k].done).length) store.saveDay(k, clone(days[k])).catch(() => {});
+        }
+        if (!fromCache) setSync("synced", "ok");
+        render();
+      },
+      onRoutine(r) { routine = r; render(); },
+      onError() { setSync("sync error — saved here", "err"); },
+    });
+  }
+}
+
+async function leave(msg) {
+  flushSaves();
+  await store.signOut();
+  days = {}; routine = null;
+  $("acctFold").open = false; $("ed").open = false;
+  showAuth(msg);
+}
+
+/* ---------- app events ---------- */
 $("list").addEventListener("change", (e) => {
   const id = e.target.dataset.id; if (!id) return;
   const d = day(cur); d.done = { ...d.done, [id]: e.target.checked };
@@ -227,16 +308,51 @@ $("next").onclick = () => go(addDays(cur, 1));
 $("today").onclick = () => go(todayKey());
 $("heat").addEventListener("click", (e) => { const k = e.target.dataset && e.target.dataset.k; if (k) { go(k); scrollTo({ top: 0 }); } });
 addEventListener("keydown", (e) => {
-  if (e.target.closest("input,textarea,summary,button")) return;
+  if ($("app").hidden || e.target.closest("input,textarea,summary,button")) return;
   if (e.key === "ArrowLeft") $("prev").click();
   if (e.key === "ArrowRight") $("next").click();
 });
+addEventListener("pagehide", flushSaves);
 setInterval(tickClock, 30000);
-setInterval(() => { if (cur === todayKey()) { renderHead(); renderList(); } }, 60000);
-// Roll over to the new day if the tab was left open overnight.
+setInterval(() => { if (store.current && cur === todayKey()) { renderHead(); renderList(); } }, 60000);
 let lastToday = todayKey();
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && todayKey() !== lastToday) { if (cur === lastToday) cur = todayKey(); lastToday = todayKey(); render(); }
+  if (document.visibilityState === "visible" && store.current && todayKey() !== lastToday) { if (cur === lastToday) cur = todayKey(); lastToday = todayKey(); render(); }
+});
+
+/* ---------- account panel ---------- */
+$("signOut").onclick = () => leave("Signed out.");
+$("switchUser").onclick = () => leave("");
+$("pwForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("pwMsg");
+  msg.textContent = "Updating…";
+  try {
+    await store.changePassword($("pwOld").value, $("pwNew").value);
+    $("pwOld").value = ""; $("pwNew").value = "";
+    msg.textContent = "Password updated.";
+  } catch (err) { msg.textContent = err.message; }
+});
+let delArm = 0;
+$("delForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("delMsg");
+  if (!$("delPw").value) { msg.textContent = "Enter your password to confirm."; return; }
+  if (!delArm) {
+    delArm = 1; $("delGo").textContent = "Tap again to delete forever";
+    setTimeout(() => { delArm = 0; $("delGo").textContent = "Delete user"; }, 5000);
+    return;
+  }
+  delArm = 0; $("delGo").textContent = "Delete user";
+  msg.textContent = "Deleting…";
+  try {
+    const name = store.current;
+    for (const id of Object.keys(timers)) { clearTimeout(timers[id]); delete timers[id]; }
+    await store.deleteUser($("delPw").value);
+    $("delPw").value = ""; msg.textContent = "";
+    days = {}; routine = null; $("acctFold").open = false;
+    showAuth("Deleted user " + name + ".");
+  } catch (err) { msg.textContent = err.message; }
 });
 
 /* ---------- routine editor ---------- */
@@ -276,11 +392,11 @@ $("eReset").onclick = () => {
 
 /* ---------- backup ---------- */
 $("exp").onclick = () => {
-  const payload = { app: "WorkTracker", version: 1, exportedAt: new Date().toISOString(), routine, days };
+  const payload = { app: "WorkTracker", version: 1, user: store.current, exportedAt: new Date().toISOString(), routine, days };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "worktracker-backup-" + todayKey() + ".json";
+  a.download = "worktracker-" + store.current + "-" + todayKey() + ".json";
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   $("bkMsg").textContent = "Backup downloaded.";
@@ -295,12 +411,11 @@ $("impFile").onchange = async (e) => {
       const v = j.days[k];
       if (!isDayKey(k) || !v || typeof v !== "object") continue;
       v.key = k; v.done = v.done && typeof v.done === "object" ? v.done : {};
-      days[k] = v; localSave("d" + k, v);
-      if (cloud && cloud.uid) cloud.saveDay(k, clone(v)).catch(() => {});
+      days[k] = v; store.saveDay(k, clone(v)).catch(() => {});
       n++;
     }
     if (j.routine && Array.isArray(j.routine.weekday) && Array.isArray(j.routine.weekend)) { routine = j.routine; persistRoutine(); }
-    $("bkMsg").textContent = "Imported " + n + " day" + (n === 1 ? "" : "s") + ".";
+    $("bkMsg").textContent = "Imported " + n + " day" + (n === 1 ? "" : "s") + " into " + store.current + ".";
     render();
   } catch (err) {
     $("bkMsg").textContent = "That file isn't a WorkTracker backup.";
@@ -308,50 +423,16 @@ $("impFile").onchange = async (e) => {
   e.target.value = "";
 };
 
-/* ---------- sync ---------- */
-$("signIn").onclick = async () => {
-  try { await cloud.signIn(); }
-  catch (e) { setSync("Sign-in failed", "err"); $("syncText").textContent = "Sign-in failed: " + (e && e.code ? e.code : "unknown error") + ". Check that this site's domain is in Firebase → Authentication → Settings → Authorized domains."; }
-};
-$("signOut").onclick = () => cloud && cloud.signOut();
-
-async function startCloud() {
-  if (!cloudConfigured) { setSync("This device only"); return; }
-  setSync("Connecting…");
-  try {
-    cloud = await initCloud({
-      onUser(u) {
-        user = u; merged = false;
-        setSync(u ? "Syncing…" : "Not signed in", u ? "" : "err");
-        renderSync();
-      },
-      onDays(remote, fromCache) {
-        for (const k in remote) {
-          if (!isDayKey(k) || timers["d" + k]) continue;
-          days[k] = remote[k]; localSave("d" + k, remote[k]);
-        }
-        if (!fromCache && !merged) {
-          merged = true;
-          // First real snapshot after sign-in: upload days that only exist here.
-          for (const k in days) if (isDayKey(k) && !remote[k] && days[k].done && Object.keys(days[k].done).length) cloud.saveDay(k, clone(days[k])).catch(() => {});
-        }
-        if (!fromCache) setSync("Synced", "ok");
-        render();
-      },
-      onRoutine(r) {
-        if (timers.routine) return;
-        routine = r; localSave("routine", r); render();
-      },
-      onError() { setSync("Sync error — saved here", "err"); },
-    });
-  } catch (e) {
-    setSync("Couldn't load sync — this device only", "err");
-  }
-}
-
 /* ---------- boot ---------- */
-render();
-startCloud();
+(async () => {
+  try {
+    const name = await store.restore();
+    if (name) startApp(); else showAuth();
+  } catch (e) {
+    showAuth("Couldn't reach the sync service. Check your connection and reload.");
+  }
+})();
+
 // Install-as-app support only works over http(s), not when opened as a file.
 if (location.protocol.startsWith("http")) {
   const link = document.createElement("link");
